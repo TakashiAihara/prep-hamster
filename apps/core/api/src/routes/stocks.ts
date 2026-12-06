@@ -38,7 +38,7 @@ const ListQuerySchema = z.object({
   expiringBefore: z.iso.date().optional(),
   includeExpired: booleanQuery.optional(),
   includeEmpty: booleanQuery.optional().openapi({
-    description: "true で使い切った在庫 (小数第 6 位で丸めて 0 以下) も含める。既定は含めない",
+    description: "true で使い切った在庫 (数量 0 以下) も含める。既定は含めない",
   }),
 })
 
@@ -104,13 +104,13 @@ async function findRecordedDeltaEvent(
     reason: string | null
   },
 ): Promise<RecordedDeltaEvent> {
-  // quantity_delta は real (float4) で、保存値は送られた倍精度の値と一致しない。DB の表示桁数の設定
-  // (extra_float_digits) によっては読み出しでさらに丸まり、JS 側では元の float4 にも戻せない。
-  // 一致は DB の中で判定する (型の付かない引数は列の型 real として比べられる)
+  // quantity_delta は numeric(12,3) で、保存値は送られた値を小数第 3 位に丸めたもの。
+  // 型の付かない引数は列の型 numeric (丸めなし) として比べられてしまうので、
+  // 保存時と同じ丸めを掛けてから DB の中で判定する
   const [found] = await db
     .select({
       event: stockEvents,
-      sameQuantity: sql<boolean>`${stockEvents.quantityDelta} = ${expected.quantityDelta}`,
+      sameQuantity: sql<boolean>`${stockEvents.quantityDelta} = ${expected.quantityDelta}::numeric(12,3)`,
     })
     .from(stockEvents)
     .where(eq(stockEvents.id, eventId))
@@ -476,9 +476,9 @@ export const stocksRouter = new OpenAPIHono<AppEnv>()
       if (notExpired) conditions.push(notExpired)
     }
     if (!includeEmpty) {
-      // 使い切った在庫を既定で除外する。端末の表示判定と同じく小数第 6 位で丸めて比べる
-      // (消費の繰り返しで残る浮動小数点の端数も使い切り扱いにするため)。
-      conditions.push(sql`round(${stocks.quantity}::numeric, 6) > 0`)
+      // 使い切った在庫を既定で除外する。保存値は numeric(12,3) で小数第 3 位まで正確なので、
+      // 直接 0 と比べればよい。
+      conditions.push(sql`${stocks.quantity} > 0`)
     }
 
     const baseQuery = db

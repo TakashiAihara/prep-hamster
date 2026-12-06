@@ -1,5 +1,5 @@
 {
-  "id": "bede868b-1114-4997-87e1-2e60511a13aa",
+  "id": "69ebac54-9008-4ffc-b18e-861e586dddf8",
   "prevId": "d87f743c-af97-4977-a819-6a251c2c279d",
   "version": "7",
   "dialect": "postgresql",
@@ -1020,6 +1020,12 @@
           "notNull": true,
           "default": true
         },
+        "push_token": {
+          "name": "push_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "expiry_notified_on": {
           "name": "expiry_notified_on",
           "type": "date",
@@ -1113,7 +1119,7 @@
         },
         "content_amount": {
           "name": "content_amount",
-          "type": "real",
+          "type": "numeric(12, 3)",
           "primaryKey": false,
           "notNull": false
         },
@@ -1279,7 +1285,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
@@ -1412,7 +1418,7 @@
         },
         "quantity": {
           "name": "quantity",
-          "type": "real",
+          "type": "numeric(12, 3)",
           "primaryKey": false,
           "notNull": true
         },
@@ -1542,7 +1548,7 @@
         },
         "quantity_delta": {
           "name": "quantity_delta",
-          "type": "real",
+          "type": "numeric(12, 3)",
           "primaryKey": false,
           "notNull": true
         },
@@ -1731,7 +1737,7 @@
         },
         "quantity": {
           "name": "quantity",
-          "type": "real",
+          "type": "numeric(12, 3)",
           "primaryKey": false,
           "notNull": true
         },

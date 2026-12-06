@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native"
 import { useCurrentGroup } from "@/current-group"
+import { ExpiringStockSummary } from "@/expiring-stock-summary"
 import { formatQuantity } from "@/stock-detail"
 import { isExpired, todayUtc, type StockListItem } from "@/stock-join"
 import {
@@ -83,15 +84,19 @@ function StocksList() {
   }
   if (state.rows.length === 0) {
     return (
-      <View style={styles.center} testID="stock-list-empty">
-        <Text style={styles.empty}>在庫はまだありません</Text>
-        <Text style={styles.empty}>「追加」タブから登録してください</Text>
+      <View style={styles.screen}>
+        <ExpiringStockSummary rows={state.expiringRows} />
+        <View style={styles.center} testID="stock-list-empty">
+          <Text style={styles.empty}>在庫はまだありません</Text>
+          <Text style={styles.empty}>「追加」タブから登録してください</Text>
+        </View>
       </View>
     )
   }
 
   return (
     <View style={styles.screen}>
+      <ExpiringStockSummary rows={state.expiringRows} />
       <View style={styles.filters}>
         <TextInput
           testID="stock-search-input"

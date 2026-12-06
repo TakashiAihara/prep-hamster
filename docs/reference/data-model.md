@@ -110,7 +110,7 @@ erDiagram
         text name
         text manufacturer
         text brand
-        real content_amount
+        numeric(12,_3) content_amount
         text content_unit
         text category_hint
         text image_url
@@ -144,7 +144,7 @@ erDiagram
         uuid group_id FK
         uuid item_id FK
         text name
-        real quantity
+        numeric(12,_3) quantity
         text unit
         shopping_list_source source
         shopping_list_status status
@@ -158,7 +158,7 @@ erDiagram
         uuid group_id FK
         uuid stock_id FK
         stock_event_type event_type
-        real quantity_delta
+        numeric(12,_3) quantity_delta
         uuid from_location_id FK
         uuid to_location_id FK
         timestamptz occurred_at
@@ -171,7 +171,7 @@ erDiagram
         uuid group_id FK
         uuid item_id FK
         uuid location_id FK
-        real quantity
+        numeric(12,_3) quantity
         text unit
         date use_by_date
         date best_before_date
@@ -417,7 +417,7 @@ erDiagram
 | `name`           | `text`                      | NOT NULL | —          | —    |
 | `manufacturer`   | `text`                      | NULL     | —          | —    |
 | `brand`          | `text`                      | NULL     | —          | —    |
-| `content_amount` | `real`                      | NULL     | —          | —    |
+| `content_amount` | `numeric(12, 3)`            | NULL     | —          | —    |
 | `content_unit`   | `text`                      | NULL     | —          | —    |
 | `category_hint`  | `text`                      | NULL     | —          | —    |
 | `image_url`      | `text`                      | NULL     | —          | —    |
@@ -467,7 +467,7 @@ erDiagram
 | `group_id`   | `uuid`                     | NOT NULL | —          | FK → `groups`.`id` |
 | `item_id`    | `uuid`                     | NULL     | —          | FK → `items`.`id`  |
 | `name`       | `text`                     | NOT NULL | —          | —                  |
-| `quantity`   | `real`                     | NOT NULL | —          | —                  |
+| `quantity`   | `numeric(12, 3)`           | NOT NULL | —          | —                  |
 | `unit`       | `text`                     | NULL     | —          | —                  |
 | `source`     | `shopping_list_source`     | NOT NULL | —          | —                  |
 | `status`     | `shopping_list_status`     | NOT NULL | —          | —                  |
@@ -488,7 +488,7 @@ erDiagram
 | `group_id`         | `uuid`                     | NOT NULL | —          | FK → `groups`.`id`    |
 | `stock_id`         | `uuid`                     | NOT NULL | —          | FK → `stocks`.`id`    |
 | `event_type`       | `stock_event_type`         | NOT NULL | —          | —                     |
-| `quantity_delta`   | `real`                     | NOT NULL | —          | —                     |
+| `quantity_delta`   | `numeric(12, 3)`           | NOT NULL | —          | —                     |
 | `from_location_id` | `uuid`                     | NULL     | —          | FK → `locations`.`id` |
 | `to_location_id`   | `uuid`                     | NULL     | —          | FK → `locations`.`id` |
 | `occurred_at`      | `timestamp with time zone` | NOT NULL | —          | —                     |
@@ -512,7 +512,7 @@ erDiagram
 | `group_id`         | `uuid`                     | NOT NULL | —          | FK → `groups`.`id`    |
 | `item_id`          | `uuid`                     | NOT NULL | —          | FK → `items`.`id`     |
 | `location_id`      | `uuid`                     | NOT NULL | —          | FK → `locations`.`id` |
-| `quantity`         | `real`                     | NOT NULL | —          | —                     |
+| `quantity`         | `numeric(12, 3)`           | NOT NULL | —          | —                     |
 | `unit`             | `text`                     | NOT NULL | —          | —                     |
 | `use_by_date`      | `date`                     | NULL     | —          | —                     |
 | `best_before_date` | `date`                     | NULL     | —          | —                     |

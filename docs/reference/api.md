@@ -636,15 +636,15 @@ current user の push token を削除 (無ければ何もしない)
 
 在庫一覧を取得 (categoryId / tagId / locationId / 期限で絞り込み可。使い切った在庫は includeEmpty=true のときだけ含む)
 
-| パラメータ       | 場所    | 必須 | 型             | 説明                                                                        |
-| ---------------- | ------- | ---- | -------------- | --------------------------------------------------------------------------- |
-| `groupId`        | `query` | yes  | `string(uuid)` | —                                                                           |
-| `categoryId`     | `query` | no   | `string(uuid)` | —                                                                           |
-| `tagId`          | `query` | no   | `string(uuid)` | —                                                                           |
-| `locationId`     | `query` | no   | `string(uuid)` | —                                                                           |
-| `expiringBefore` | `query` | no   | `string(date)` | —                                                                           |
-| `includeExpired` | `query` | no   | `boolean`      | —                                                                           |
-| `includeEmpty`   | `query` | no   | `boolean`      | true で使い切った在庫 (小数第 6 位で丸めて 0 以下) も含める。既定は含めない |
+| パラメータ       | 場所    | 必須 | 型             | 説明                                                         |
+| ---------------- | ------- | ---- | -------------- | ------------------------------------------------------------ |
+| `groupId`        | `query` | yes  | `string(uuid)` | —                                                            |
+| `categoryId`     | `query` | no   | `string(uuid)` | —                                                            |
+| `tagId`          | `query` | no   | `string(uuid)` | —                                                            |
+| `locationId`     | `query` | no   | `string(uuid)` | —                                                            |
+| `expiringBefore` | `query` | no   | `string(date)` | —                                                            |
+| `includeExpired` | `query` | no   | `boolean`      | —                                                            |
+| `includeEmpty`   | `query` | no   | `boolean`      | true で使い切った在庫 (数量 0 以下) も含める。既定は含めない |
 
 | ステータス | 説明                                                                      | レスポンス            |
 | ---------- | ------------------------------------------------------------------------- | --------------------- |

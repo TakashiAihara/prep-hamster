@@ -321,8 +321,9 @@ export const createStockBodyDtoSchema = z
     groupId: z.string().guid(),
     itemId: z.string().guid(),
     locationId: z.string().guid(),
-    // 作成直後から既定の一覧に出るよう正の数だけを受け付ける (0 は includeEmpty なしでは見えない)
-    quantity: z.number().positive(),
+    // 作成直後から既定の一覧に出るよう正の数だけを受け付ける (0 は includeEmpty なしでは見えない)。
+    // 保存先は numeric(12,3) なので、上限を超える値は DB エラーになる前に弾く
+    quantity: z.number().positive().max(999_999_999.999),
     unit: z.string().min(1),
     useByDate: z.iso.date().nullable(),
     bestBeforeDate: z.iso.date().nullable(),
@@ -364,13 +365,9 @@ export const stockEventDtoSchema = z
 // stock_events には `-quantityDelta` を保存することで集計時の SUM 整合を保つ。
 export const stockQuantityDeltaBodyDtoSchema = z
   .object({
-    // 保存先の列は real (float4)。単精度に丸めて 0 や無限大になる値は DB に渡す前に弾く
-    quantityDelta: z
-      .number()
-      .positive()
-      .refine((v) => Math.fround(v) > 0 && Number.isFinite(Math.fround(v)), {
-        message: "数量が大きすぎるか小さすぎます",
-      }),
+    // 保存先は numeric(12,3)。上限を超える値は冪等比較の ::numeric(12,3) cast が
+    // overflow で 500 になる前に 422 で弾く。下限 (残量が変わらない微小量) は #194 で決める
+    quantityDelta: z.number().positive().max(999_999_999.999),
     reason: z.string().max(500).nullable().optional(),
     eventId: z.string().guid().optional(),
   })

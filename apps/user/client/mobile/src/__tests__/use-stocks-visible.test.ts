@@ -27,16 +27,23 @@ const stockDto = (id: string, quantity: number) => ({
   bestBeforeDate: null,
 })
 
+type StockQuery = {
+  groupId?: string
+  includeExpired?: string
+  includeEmpty?: string
+  expiringBefore?: string
+}
+
 function fakeListClient(
   over: {
-    stocks?: () => Response
+    stocks?: (query: StockQuery) => Response
     items?: () => Response
     locations?: () => Response
     categories?: () => Response
   } = {},
 ) {
+  const stockQueries: StockQuery[] = []
   const queries: {
-    stocks?: unknown
     items?: unknown
     locations?: unknown
     categories?: unknown
@@ -44,11 +51,21 @@ function fakeListClient(
   const client = {
     v1: {
       stocks: {
-        $get: async (args: { query: unknown }) => {
-          queries.stocks = args.query
+        $get: async (args: { query: StockQuery }) => {
+          stockQueries.push(args.query)
           return (
-            over.stocks?.() ??
-            json({ stocks: [stockDto("alive", 2), stockDto("used-up", 0), stockDto("expired", 1)] })
+            over.stocks?.(args.query) ??
+            json({
+              stocks: args.query.expiringBefore
+                ? [
+                    { ...stockDto("expired", 1), useByDate: "2026-12-28" },
+                    { ...stockDto("today", 1), useByDate: "2026-12-29" },
+                    { ...stockDto("soon", 1), useByDate: "2027-01-02" },
+                    { ...stockDto("after", 1), useByDate: "2027-01-06" },
+                    { ...stockDto("empty", 0), useByDate: "2027-01-02" },
+                  ]
+                : [stockDto("alive", 2), stockDto("used-up", 0), stockDto("expired", 1)],
+            })
           )
         },
       },
@@ -72,15 +89,23 @@ function fakeListClient(
       },
     },
   } as unknown as ApiClient
-  return { client, queries }
+  return { client, queries, stockQueries }
 }
 
 test("loadStockRows asks for expired stocks too and shows the rows the API returns as is", async () => {
   // 数量 0 の在庫を除くのは API の既定 (includeEmpty なし)。偽の API にあえて数量 0 の行を返させ、
   // 端末側では絞り直さずにそのまま出すことを確かめる
-  const { client, queries } = fakeListClient()
-  const r = await loadStockRows(client, GROUP)
-  expect(queries.stocks).toEqual({ groupId: GROUP, includeExpired: "true" })
+  const { client, queries, stockQueries } = fakeListClient()
+  const r = await loadStockRows(client, GROUP, new Date("2026-12-28T20:00:00Z"))
+  expect(stockQueries).toEqual([
+    { groupId: GROUP, includeExpired: "true" },
+    {
+      groupId: GROUP,
+      expiringBefore: "2027-01-05",
+      includeExpired: "true",
+      includeEmpty: "true",
+    },
+  ])
   expect(queries.items).toEqual({ groupId: GROUP })
   expect(queries.locations).toEqual({ groupId: GROUP })
   expect(queries.categories).toEqual({ groupId: GROUP })
@@ -88,6 +113,15 @@ test("loadStockRows asks for expired stocks too and shows the rows the API retur
   expect(r.ok && r.rows[0]?.itemName).toBe("Tomato")
   expect(r.ok && r.rows[0]?.categoryId).toBe("c1")
   expect(r.ok && r.rows[0]?.categoryName).toBe("野菜")
+})
+
+test("loadStockRows joins the expiring response for the summary", async () => {
+  const { client } = fakeListClient()
+  const r = await loadStockRows(client, GROUP, new Date("2026-12-28T20:00:00Z"))
+
+  expect(r.ok && r.expiringRows.map((x) => x.id)).toEqual(["today", "soon"])
+  expect(r.ok && r.expiringRows[0]?.itemName).toBe("Tomato")
+  expect(r.ok && r.expiringRows[0]?.locationName).toBe("Pantry")
 })
 
 test("loadStockRows reports which request failed", async () => {
@@ -104,5 +138,19 @@ test("loadStockRows reports which request failed", async () => {
   expect(await loadStockRows(cats.client, GROUP)).toEqual({
     ok: false,
     message: "categories HTTP 504",
+  })
+})
+
+test("loadStockRows reports the expiring stocks request separately", async () => {
+  const { client } = fakeListClient({
+    stocks: (query) =>
+      query.expiringBefore
+        ? new Response("x", { status: 500 })
+        : json({ stocks: [stockDto("alive", 1)] }),
+  })
+
+  expect(await loadStockRows(client, GROUP)).toEqual({
+    ok: false,
+    message: "expiring stocks HTTP 500",
   })
 })
