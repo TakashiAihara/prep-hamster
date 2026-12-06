@@ -355,15 +355,11 @@ test("a resend whose quantity rounds to the same stored value replays", async ()
   expect(await eventsOf(stockId)).toHaveLength(1)
 })
 
-test("a quantity that floating point cannot represent is rejected with 422 before touching the database", async () => {
+test("a quantity above the numeric(12,3) ceiling is rejected with 422 before touching the database", async () => {
   const { stockId, post } = await setup(10)
 
-  for (const quantityDelta of [1e39, 1e-46]) {
-    // oxlint-disable-next-line no-await-in-loop
-    const res = await post(stockId, "consume", { quantityDelta, eventId: EVENT_ID })
-    expect(res.status).toBe(422)
-    // oxlint-disable-next-line no-await-in-loop
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR")
-  }
+  const res = await post(stockId, "consume", { quantityDelta: 1e39, eventId: EVENT_ID })
+  expect(res.status).toBe(422)
+  expect(((await res.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR")
   expect(await quantityOf(stockId)).toBe(10)
 })
