@@ -7,6 +7,7 @@ import {
   integer,
   jsonb,
   pgEnum,
+  primaryKey,
   pgTable,
   real,
   text,
@@ -145,6 +146,25 @@ export const categories = pgTable("categories", {
   ...timestamps,
 })
 
+export const tags = pgTable(
+  "tags",
+  {
+    id: uuid("id").primaryKey(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id),
+    name: text("name").notNull(),
+    // API が trim + NFKC + lowercase で作る。partial unique index の対象 (同名タグの重複防止)。
+    normalizedName: text("normalized_name").notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("tags_group_normalized_name_idx")
+      .on(t.groupId, t.normalizedName)
+      .where(sql`${t.deletedAt} IS NULL`),
+  ],
+)
+
 export const productMasters = pgTable(
   "product_masters",
   {
@@ -185,10 +205,68 @@ export const items = pgTable(
   (t) => [
     uniqueIndex("items_group_product_master_idx")
       .on(t.groupId, t.productMasterId)
-      .where(sql`${t.productMasterId} IS NOT NULL`),
+      .where(sql`${t.productMasterId} IS NOT NULL AND ${t.deletedAt} IS NULL`),
     uniqueIndex("items_group_barcode_idx")
       .on(t.groupId, t.barcode)
-      .where(sql`${t.productMasterId} IS NULL AND ${t.barcode} IS NOT NULL`),
+      .where(
+        sql`${t.productMasterId} IS NULL AND ${t.barcode} IS NOT NULL AND ${t.deletedAt} IS NULL`,
+      ),
+  ],
+)
+
+export const itemTags = pgTable(
+  "item_tags",
+  {
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id),
+    tagId: uuid("tag_id")
+      .notNull()
+      .references(() => tags.id),
+    createdAt: tsCol("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.tagId] }), index("item_tags_tag_idx").on(t.tagId)],
+)
+
+export const itemPhotos = pgTable(
+  "item_photos",
+  {
+    id: uuid("id").primaryKey(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id),
+    storagePath: text("storage_path").notNull(),
+    contentType: text("content_type").notNull(),
+    byteSize: integer("byte_size").notNull(),
+    // pending = 行だけで object はまだ (または途中)、ready = object が置かれて見えるようになった。名前は提案で、変更は schema とこの 1 列だけ
+    status: text("status").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    ...timestamps,
+    // object の削除が済んだ (または object が無かった) 時刻。deleted_at があって null のものが「削除待ち」
+    storageDeletedAt: tsCol("storage_deleted_at"),
+  },
+  (t) => [
+    check("item_photos_byte_size_positive", sql`${t.byteSize} > 0`),
+    check("item_photos_status_check", sql`${t.status} IN ('pending', 'ready')`),
+    index("item_photos_item_idx").on(t.itemId, t.createdAt, t.id),
+    // 一覧の先頭の写真 (group 内で item ごとの先頭 1 枚) を引く
+    index("item_photos_ready_cover_idx")
+      .on(t.groupId, t.itemId, t.createdAt, t.id)
+      .where(sql`${t.deletedAt} IS NULL AND ${t.status} = 'ready'`),
+    // 途中で止まった pending の行 (updated_at が古いもの) を sweep が引く
+    index("item_photos_stale_pending_idx")
+      .on(t.updatedAt)
+      .where(sql`${t.status} = 'pending' AND ${t.deletedAt} IS NULL`),
+    index("item_photos_pending_removal_idx")
+      .on(t.deletedAt)
+      .where(sql`${t.deletedAt} IS NOT NULL AND ${t.storageDeletedAt} IS NULL`),
   ],
 )
 
@@ -329,7 +407,9 @@ export const groupsRelations = relations(groups, ({ one, many }) => ({
   invitations: many(invitations),
   locations: many(locations),
   categories: many(categories),
+  tags: many(tags),
   items: many(items),
+  itemPhotos: many(itemPhotos),
   stocks: many(stocks),
   stockEvents: many(stockEvents),
   requirementSetting: one(requirementSettings),
@@ -377,7 +457,25 @@ export const itemsRelations = relations(items, ({ one, many }) => ({
   }),
   category: one(categories, { fields: [items.categoryId], references: [categories.id] }),
   stocks: many(stocks),
+  itemTags: many(itemTags),
+  photos: many(itemPhotos),
   shoppingListItems: many(shoppingListItems),
+}))
+
+export const itemPhotosRelations = relations(itemPhotos, ({ one }) => ({
+  group: one(groups, { fields: [itemPhotos.groupId], references: [groups.id] }),
+  item: one(items, { fields: [itemPhotos.itemId], references: [items.id] }),
+  creator: one(users, { fields: [itemPhotos.createdBy], references: [users.id] }),
+}))
+
+export const tagsRelations = relations(tags, ({ one, many }) => ({
+  group: one(groups, { fields: [tags.groupId], references: [groups.id] }),
+  itemTags: many(itemTags),
+}))
+
+export const itemTagsRelations = relations(itemTags, ({ one }) => ({
+  item: one(items, { fields: [itemTags.itemId], references: [items.id] }),
+  tag: one(tags, { fields: [itemTags.tagId], references: [tags.id] }),
 }))
 
 export const stocksRelations = relations(stocks, ({ one, many }) => ({
