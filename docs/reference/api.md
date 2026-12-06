@@ -312,6 +312,67 @@ item を soft delete (EDITOR 以上)
 | `422`      | active stock が参照中                                                     | `ApiError` |
 | `503`      | 認証サーバ (Supabase) の署名鍵を取得できない                              | `ApiError` |
 
+### `GET /v1/items/{id}/photos`
+
+item の写真一覧 (署名付き URL つき。VIEWER 以上)
+
+| パラメータ | 場所   | 必須 | 型             | 説明 |
+| ---------- | ------ | ---- | -------------- | ---- |
+| `id`       | `path` | yes  | `string(uuid)` | —    |
+
+| ステータス | 説明                                                                                                                                         | レスポンス                |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `200`      | 一覧 (古い順)                                                                                                                                | `{ photos: ItemPhoto[] }` |
+| `401`      | 未認証                                                                                                                                       | `ApiError`                |
+| `403`      | 未参加                                                                                                                                       | `ApiError`                |
+| `404`      | item が存在しない                                                                                                                            | `ApiError`                |
+| `409`      | 同じメールアドレスのアカウントが別にある (新規アカウントの初回リクエスト)                                                                    | `ApiError`                |
+| `422`      | path param 不正                                                                                                                              | `ApiError`                |
+| `502`      | Storage の署名に失敗                                                                                                                         | `ApiError`                |
+| `503`      | 認証サーバ (Supabase) の署名鍵を取得できない、または写真の保存先が未設定 (PHOTO_STORAGE_NOT_CONFIGURED。SUPABASE_URL と SUPABASE_SECRET_KEY) | `ApiError`                |
+
+### `POST /v1/items/{id}/photos`
+
+item に写真を 1 枚付ける (EDITOR 以上。multipart。同じ photoId の再送は 200)
+
+| パラメータ | 場所   | 必須 | 型             | 説明 |
+| ---------- | ------ | ---- | -------------- | ---- |
+| `id`       | `path` | yes  | `string(uuid)` | —    |
+
+**リクエストボディ**: `{ file: string(binary), photoId: string(uuid), width?: integer, height?: integer }`
+
+| ステータス | 説明                                                                                                                                         | レスポンス             |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `200`      | 同じ photoId の再送 (記録済みの写真)                                                                                                         | `{ photo: ItemPhoto }` |
+| `201`      | 追加                                                                                                                                         | `{ photo: ItemPhoto }` |
+| `401`      | 未認証                                                                                                                                       | `ApiError`             |
+| `403`      | 未参加 / role 不足                                                                                                                           | `ApiError`             |
+| `404`      | item が存在しない・削除済み                                                                                                                  | `ApiError`             |
+| `409`      | 同じメールアドレスのアカウントが別にある (新規アカウントの初回リクエスト)                                                                    | `ApiError`             |
+| `413`      | body が上限超過 / file が 2 MiB 超過                                                                                                         | `ApiError`             |
+| `422`      | ボディ不正 / JPEG ではない (PHOTO_TYPE_UNSUPPORTED) / 上限枚数 (PHOTO_LIMIT_EXCEEDED) / photoId が別内容で再利用 (IDEMPOTENCY_KEY_REUSED)    | `ApiError`             |
+| `502`      | Storage への upload に失敗 (何も付いていない)                                                                                                | `ApiError`             |
+| `503`      | 認証サーバ (Supabase) の署名鍵を取得できない、または写真の保存先が未設定 (PHOTO_STORAGE_NOT_CONFIGURED。SUPABASE_URL と SUPABASE_SECRET_KEY) | `ApiError`             |
+
+### `DELETE /v1/items/{id}/photos/{photoId}`
+
+写真を削除 (EDITOR 以上。object の削除が後になっても 204)
+
+| パラメータ | 場所   | 必須 | 型             | 説明 |
+| ---------- | ------ | ---- | -------------- | ---- |
+| `id`       | `path` | yes  | `string(uuid)` | —    |
+| `photoId`  | `path` | yes  | `string(uuid)` | —    |
+
+| ステータス | 説明                                                                                                                                         | レスポンス |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| `204`      | 削除成功                                                                                                                                     | `—`        |
+| `401`      | 未認証                                                                                                                                       | `ApiError` |
+| `403`      | 未参加 / role 不足                                                                                                                           | `ApiError` |
+| `404`      | item または、その item の写真が存在しない                                                                                                    | `ApiError` |
+| `409`      | 同じメールアドレスのアカウントが別にある (新規アカウントの初回リクエスト)                                                                    | `ApiError` |
+| `422`      | path param 不正                                                                                                                              | `ApiError` |
+| `503`      | 認証サーバ (Supabase) の署名鍵を取得できない、または写真の保存先が未設定 (PHOTO_STORAGE_NOT_CONFIGURED。SUPABASE_URL と SUPABASE_SECRET_KEY) | `ApiError` |
+
 ### `PUT /v1/items/{id}/tags`
 
 item の tag 集合を丸ごと置き換える (EDITOR 以上。最後の PUT が勝つ)
@@ -353,6 +414,24 @@ barcode から item を find-or-create (EDITOR 以上)
 | `415`      | JSON 系 content-type (application/json / application/*+json) 以外、または content-type なしでボディあり | `ApiError`              |
 | `422`      | ボディ不正                                                                                              | `ApiError`              |
 | `503`      | 認証サーバ (Supabase) の署名鍵を取得できない                                                            | `ApiError`              |
+
+### `GET /v1/items/photos`
+
+group の item ごとの先頭の写真 (一覧の行用。VIEWER 以上)
+
+| パラメータ | 場所    | 必須 | 型             | 説明 |
+| ---------- | ------- | ---- | -------------- | ---- |
+| `groupId`  | `query` | yes  | `string(uuid)` | —    |
+
+| ステータス | 説明                                                                                                                                         | レスポンス                                                            |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `200`      | item ごとの先頭 1 枚                                                                                                                         | `{ covers: Array<{ itemId: string, photoId: string, url: string }> }` |
+| `401`      | 未認証                                                                                                                                       | `ApiError`                                                            |
+| `403`      | 未参加                                                                                                                                       | `ApiError`                                                            |
+| `409`      | 同じメールアドレスのアカウントが別にある (新規アカウントの初回リクエスト)                                                                    | `ApiError`                                                            |
+| `422`      | クエリ不正                                                                                                                                   | `ApiError`                                                            |
+| `502`      | Storage の署名に失敗                                                                                                                         | `ApiError`                                                            |
+| `503`      | 認証サーバ (Supabase) の署名鍵を取得できない、または写真の保存先が未設定 (PHOTO_STORAGE_NOT_CONFIGURED。SUPABASE_URL と SUPABASE_SECRET_KEY) | `ApiError`                                                            |
 
 ## locations
 
@@ -945,6 +1024,21 @@ tag を soft delete し全 item から外す (EDITOR 以上)
 | `item`          | `Item`                            | yes  | —    |
 | `productMaster` | `ProductMaster`                   | yes  | —    |
 | `productLookup` | `enum("existing", "hit", "miss")` | yes  | —    |
+
+### `ItemPhoto`
+
+| フィールド    | 型                | 必須 | 説明 |
+| ------------- | ----------------- | ---- | ---- |
+| `id`          | `string`          | yes  | —    |
+| `itemId`      | `string`          | yes  | —    |
+| `groupId`     | `string`          | yes  | —    |
+| `contentType` | `string`          | yes  | —    |
+| `byteSize`    | `integer`         | yes  | —    |
+| `width`       | `integer \| null` | yes  | —    |
+| `height`      | `integer \| null` | yes  | —    |
+| `createdBy`   | `string`          | yes  | —    |
+| `createdAt`   | `string`          | yes  | —    |
+| `url`         | `string \| null`  | yes  | —    |
 
 ### `Location`
 

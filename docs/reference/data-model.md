@@ -37,6 +37,22 @@ erDiagram
         timestamptz updated_at
         timestamptz deleted_at
     }
+    item_photos {
+        uuid id PK
+        uuid group_id FK
+        uuid item_id FK
+        text storage_path
+        text content_type
+        integer byte_size
+        text status
+        integer width
+        integer height
+        uuid created_by FK
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+        timestamptz storage_deleted_at
+    }
     item_tags {
         uuid item_id FK
         uuid tag_id FK
@@ -188,6 +204,7 @@ erDiagram
     categories |o--o{ items : "category_id"
     groups ||--o{ categories : "group_id"
     groups ||--o{ invitations : "group_id"
+    groups ||--o{ item_photos : "group_id"
     groups ||--o{ items : "group_id"
     groups ||--o{ locations : "group_id"
     groups ||--o{ memberships : "group_id"
@@ -196,6 +213,7 @@ erDiagram
     groups ||--o{ stock_events : "group_id"
     groups ||--o{ stocks : "group_id"
     groups ||--o{ tags : "group_id"
+    items ||--o{ item_photos : "item_id"
     items ||--o{ item_tags : "item_id"
     items |o--o{ shopping_list_items : "item_id"
     items ||--o{ stocks : "item_id"
@@ -208,6 +226,7 @@ erDiagram
     users ||--o{ groups : "created_by"
     users ||--o{ invitations : "inviter_id"
     users |o--o{ invitations : "used_by"
+    users ||--o{ item_photos : "created_by"
     users ||--o{ memberships : "user_id"
     users ||--o{ notification_settings : "user_id"
     users ||--o{ push_tokens : "user_id"
@@ -274,6 +293,35 @@ erDiagram
 - FK `group_id` → `groups`.`id`
 - FK `inviter_id` → `users`.`id`
 - FK `used_by` → `users`.`id`
+
+### `item_photos`
+
+| カラム               | 型                         | NULL     | デフォルト | キー               |
+| -------------------- | -------------------------- | -------- | ---------- | ------------------ |
+| `id`                 | `uuid`                     | NOT NULL | —          | PK                 |
+| `group_id`           | `uuid`                     | NOT NULL | —          | FK → `groups`.`id` |
+| `item_id`            | `uuid`                     | NOT NULL | —          | FK → `items`.`id`  |
+| `storage_path`       | `text`                     | NOT NULL | —          | —                  |
+| `content_type`       | `text`                     | NOT NULL | —          | —                  |
+| `byte_size`          | `integer`                  | NOT NULL | —          | —                  |
+| `status`             | `text`                     | NOT NULL | —          | —                  |
+| `width`              | `integer`                  | NULL     | —          | —                  |
+| `height`             | `integer`                  | NULL     | —          | —                  |
+| `created_by`         | `uuid`                     | NOT NULL | —          | FK → `users`.`id`  |
+| `created_at`         | `timestamp with time zone` | NOT NULL | `now()`    | —                  |
+| `updated_at`         | `timestamp with time zone` | NOT NULL | `now()`    | —                  |
+| `deleted_at`         | `timestamp with time zone` | NULL     | —          | —                  |
+| `storage_deleted_at` | `timestamp with time zone` | NULL     | —          | —                  |
+
+- FK `group_id` → `groups`.`id`
+- FK `item_id` → `items`.`id`
+- FK `created_by` → `users`.`id`
+- INDEX `item_photos_item_idx` (`item_id`, `created_at`, `id`)
+- INDEX `item_photos_pending_removal_idx` (`deleted_at`) WHERE "item_photos"."deleted_at" IS NOT NULL AND "item_photos"."storage_deleted_at" IS NULL
+- INDEX `item_photos_ready_cover_idx` (`group_id`, `item_id`, `created_at`, `id`) WHERE "item_photos"."deleted_at" IS NULL AND "item_photos"."status" = 'ready'
+- INDEX `item_photos_stale_pending_idx` (`updated_at`) WHERE "item_photos"."status" = 'pending' AND "item_photos"."deleted_at" IS NULL
+- CHECK `item_photos_byte_size_positive`: `"item_photos"."byte_size" > 0`
+- CHECK `item_photos_status_check`: `"item_photos"."status" IN ('pending', 'ready')`
 
 ### `item_tags`
 
