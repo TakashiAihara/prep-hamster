@@ -38,10 +38,24 @@
       "breakpoints": true
     },
     {
+      "idx": 5,
+      "version": "7",
+      "when": 1795324541313,
+      "tag": "0005_item_tags",
+      "breakpoints": true
+    },
+    {
       "idx": 6,
       "version": "7",
-      "when": 1795332059787,
-      "tag": "0006_numeric_quantities",
+      "when": 1795349019193,
+      "tag": "0006_item_photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796560672978,
+      "tag": "0008_quick_mandrill",
       "breakpoints": true
     }
   ]
