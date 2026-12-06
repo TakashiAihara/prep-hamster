@@ -1,0 +1,67 @@
+# 在庫一覧上部の期限サマリ (#128)。在庫を追加し、詳細で 2 日後の期限を付けると
+# サマリに出て、サマリの行から同じ詳細を開けることを確かめる。
+#
+# 前提 (stock-detail-* と同じ):
+#   - Android 専用。画面を戻すのに Maestro の `back` (Android のみ) を使う
+#   - API がローカルで起動し、EXPO_PUBLIC_API_BASE_URL が emulator から到達できる
+#   - scripts/dev-session.ts のテストユーザーが、開いているグループの EDITOR 以上
+#   - 場所が 1 件以上ある
+appId: com.example.prephamster
+---
+- launchApp:
+    clearState: true
+- runFlow: subflows/dev-sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      text: "追加"
+    timeout: 15000
+- waitForAnimationToEnd
+- runScript:
+    file: scripts/unique-stock.js
+    env:
+      PREFIX: expiring
+- runScript:
+    file: scripts/expiry-date.js
+- runFlow:
+    file: subflows/add-unique-stock.yaml
+    env:
+      BARCODE: ${output.barcode}
+      NAME: ${output.name}
+      QUANTITY: "1"
+# 他の在庫が残っていても、新しい在庫は期限なしで一覧の末尾に来るので画面外にあるかもしれない
+- scrollUntilVisible:
+    element:
+      text: ${output.name}
+- tapOn:
+    text: ${output.name}
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    id: "detail-quantity"
+- tapOn:
+    id: "detail-use-by-input"
+- inputText: ${output.isoDate}
+- hideKeyboard
+- tapOn:
+    id: "detail-edit-save"
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    id: "detail-message"
+    text: "保存しました"
+- back
+- waitForAnimationToEnd:
+    timeout: 5000
+# 行の accessibilityLabel は Android の content-description に出る (tag-attach.yaml と同じ方法)。
+# 在庫一覧の行にも同じ商品名があるので、サマリ側だけに付けた文言で待つ
+- extendedWaitUntil:
+    visible:
+      text: "期限が近い在庫 ${output.name} を開く"
+    timeout: 15000
+- takeScreenshot: home-expiring-summary
+- tapOn:
+    text: "期限が近い在庫 ${output.name} を開く"
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    id: "detail-quantity"

@@ -11,7 +11,7 @@ export type { StockListItem }
 
 type State =
   | { status: "loading" }
-  | { status: "ok"; rows: StockListItem[] }
+  | { status: "ok"; rows: StockListItem[]; expiringRows: StockListItem[] }
   | { status: "error"; message: string }
 
 export function useStocks(): { state: State; reload: () => void } {
@@ -34,7 +34,11 @@ export function useStocks(): { state: State; reload: () => void } {
         const r = await loadStockRows(getApiClient(), groupId)
         // 本文を読む間にグループが変わっていたら、前のグループの行で上書きしない
         if (cancelled) return
-        setState(r.ok ? { status: "ok", rows: r.rows } : { status: "error", message: r.message })
+        setState(
+          r.ok
+            ? { status: "ok", rows: r.rows, expiringRows: r.expiringRows }
+            : { status: "error", message: r.message },
+        )
       } catch (err) {
         if (cancelled) return
         const message = err instanceof Error ? err.message : "unknown"
