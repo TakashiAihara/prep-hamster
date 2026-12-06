@@ -99,7 +99,6 @@ erDiagram
         boolean expired_notify_enabled
         boolean shortage_notify_enabled
         boolean invitation_notify_enabled
-        text push_token
         date expiry_notified_on
         timestamptz created_at
         timestamptz updated_at
@@ -402,7 +401,6 @@ erDiagram
 | `expired_notify_enabled`    | `boolean`                  | NOT NULL | `true`     | —                     |
 | `shortage_notify_enabled`   | `boolean`                  | NOT NULL | `true`     | —                     |
 | `invitation_notify_enabled` | `boolean`                  | NOT NULL | `true`     | —                     |
-| `push_token`                | `text`                     | NULL     | —          | —                     |
 | `expiry_notified_on`        | `date`                     | NULL     | —          | —                     |
 | `created_at`                | `timestamp with time zone` | NOT NULL | `now()`    | —                     |
 | `updated_at`                | `timestamp with time zone` | NOT NULL | `now()`    | —                     |
@@ -443,7 +441,7 @@ erDiagram
 | `created_at` | `timestamp with time zone` | NOT NULL | `now()`    | —                 |
 | `updated_at` | `timestamp with time zone` | NOT NULL | `now()`    | —                 |
 
-- FK `user_id` → `users`.`id`
+- FK `user_id` → `users`.`id` (on delete cascade)
 - INDEX `push_tokens_user_idx` (`user_id`)
 
 ### `requirement_settings`
