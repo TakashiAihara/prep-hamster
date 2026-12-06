@@ -242,7 +242,7 @@ test("every /v1 operation declares 409 and 503 as ApiError in /openapi.json", as
         op,
       })),
     )
-  expect(v1Ops.length).toBe(44)
+  expect(v1Ops.length).toBe(45)
 
   const missing = v1Ops.flatMap(({ name, op }) =>
     ["409", "503"]

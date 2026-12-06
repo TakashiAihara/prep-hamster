@@ -122,6 +122,7 @@ test("no connection is held across the upload: with a single database connection
   const gate = gateUploads(fake, 1)
 
   const pending = upload(itemId)
+  const tagAuth = await bearer(ownerId)
   let put: number | "blocked"
   try {
     await gate.reached
@@ -129,7 +130,7 @@ test("no connection is held across the upload: with a single database connection
       Promise.resolve(
         app.request(`/v1/items/${itemId}/tags`, {
           method: "PUT",
-          headers: { "content-type": "application/json", authorization: await bearer(ownerId) },
+          headers: { "content-type": "application/json", authorization: tagAuth },
           body: JSON.stringify({ tagIds: [] }),
         }),
       ).then((r) => r.status),

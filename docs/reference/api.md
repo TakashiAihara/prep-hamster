@@ -196,6 +196,23 @@ group の名前変更（OWNER のみ）
 | `422`      | ボディ不正                                                                                              | `ApiError`                   |
 | `503`      | 認証サーバ (Supabase) の署名鍵を取得できない                                                            | `ApiError`                   |
 
+### `DELETE /v1/groups/{groupId}/invitations`
+
+group の未使用招待トークンをすべて失効 (OWNER のみ)
+
+| パラメータ | 場所   | 必須 | 型             | 説明 |
+| ---------- | ------ | ---- | -------------- | ---- |
+| `groupId`  | `path` | yes  | `string(uuid)` | —    |
+
+| ステータス | 説明                                                                      | レスポンス |
+| ---------- | ------------------------------------------------------------------------- | ---------- |
+| `204`      | 失効成功 (対象が無くても成功)                                             | `—`        |
+| `401`      | 未認証                                                                    | `ApiError` |
+| `403`      | OWNER でない / 未参加                                                     | `ApiError` |
+| `409`      | 同じメールアドレスのアカウントが別にある (新規アカウントの初回リクエスト) | `ApiError` |
+| `422`      | パラメータ不正                                                            | `ApiError` |
+| `503`      | 認証サーバ (Supabase) の署名鍵を取得できない                              | `ApiError` |
+
 ### `POST /v1/invitations/{token}/accept`
 
 招待トークンで group に参加
@@ -967,6 +984,7 @@ tag を soft delete し全 item から外す (EDITOR 以上)
 | ----------- | --------------------------- | ---- | ---- |
 | `id`        | `string(uuid)`              | yes  | —    |
 | `name`      | `string`                    | yes  | —    |
+| `role`      | `Role`                      | yes  | —    |
 | `createdBy` | `string(uuid)`              | yes  | —    |
 | `createdAt` | `string(date-time)`         | yes  | —    |
 | `updatedAt` | `string(date-time)`         | yes  | —    |
