@@ -20,16 +20,39 @@ export async function holdStockRow(stockId: string) {
   }
 }
 
-export async function waitForLockWaiters(count: number, table: "stocks" | "locations" = "stocks") {
+// Holds stock_events inserts behind a table lock until release commits the locker transaction.
+export async function holdStockEventsTable() {
+  const held = Promise.withResolvers<void>()
+  const taken = Promise.withResolvers<void>()
+  const locker = testDb.transaction(async (tx) => {
+    await tx.execute(sql`lock table stock_events in exclusive mode`)
+    taken.resolve()
+    await held.promise
+  })
+  // Surface setup failures instead of waiting forever for a lock that was never taken.
+  await Promise.race([taken.promise, locker])
+  return {
+    release: async () => {
+      held.resolve()
+      await locker
+    },
+  }
+}
+
+export async function waitForLockWaiters(
+  count: number,
+  table: "stocks" | "locations" | "items" | "stock_events" = "stocks",
+) {
   // 待ちの数が揃うまで順に見に行くポーリングなので、ループの中で待つ
   // bun のテスト timeout (5 秒) より先に諦め、finally でロックを放せるよう 3 秒で打ち切る
   for (let i = 0; i < 60; i++) {
     // oxlint-disable-next-line no-await-in-loop
     const rows = (await testDb.execute(
-      // 共有の Postgres なので、この DB で table の行を更新するか押さえようとして待っている要求だけを数える
+      // Count only waiters in this database whose statements write to or lock rows in the target table.
       sql`select count(*)::int as n from pg_stat_activity
           where wait_event_type = 'Lock' and datname = current_database()
             and (query ilike ${`update "${table}"%`}
+              or query ilike ${`insert into "${table}"%`}
               or (query ilike ${`select %from "${table}"%`}
                 and (query ilike '% for update' or query ilike '% for no key update')))`,
     )) as unknown as Array<{ n: number }>
