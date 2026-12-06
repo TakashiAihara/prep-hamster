@@ -1,11 +1,11 @@
 import { beforeAll, beforeEach, expect, test } from "bun:test"
 import { eq, sql } from "drizzle-orm"
-import { stockEvents, stocks } from "@prep-hamster/db"
+import { locations, stockEvents, stocks } from "@prep-hamster/db"
 import { createApp } from "../src/app"
 import { seedGroupWithMembership, seedItem, seedLocation, seedStock, seedUser } from "./seed"
 import { ensureMigrated, testDb, truncateAll } from "./setup"
 import { bearer, e2eAuth } from "./auth-helper"
-import { holdStockRow, waitForLockWaiters } from "./lock-helper"
+import { holdStockEventsTable, holdStockRow, waitForLockWaiters } from "./lock-helper"
 
 beforeAll(async () => {
   await ensureMigrated()
@@ -37,6 +37,28 @@ async function setup(quantity: number) {
       headers: { "content-type": "application/json", authorization: auth },
       body: JSON.stringify(body),
     })
+  const create = (overrides: Record<string, unknown> = {}) =>
+    app.request("/v1/stocks", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: auth },
+      body: JSON.stringify({
+        groupId,
+        itemId,
+        locationId,
+        quantity: 1,
+        unit: "個",
+        useByDate: null,
+        bestBeforeDate: null,
+        openedAt: null,
+        note: null,
+        ...overrides,
+      }),
+    })
+  const removeLocation = (targetLocationId: string) =>
+    app.request(`/v1/locations/${targetLocationId}`, {
+      method: "DELETE",
+      headers: { authorization: auth },
+    })
   const addLocation = (name: string) => seedLocation(groupId, name)
   const post = (action: "consume" | "discard", quantityDelta: number, eventId?: string) =>
     app.request(`/v1/stocks/${stockId}/${action}`, {
@@ -44,7 +66,18 @@ async function setup(quantity: number) {
       headers: { "content-type": "application/json", authorization: auth },
       body: JSON.stringify(eventId ? { quantityDelta, eventId } : { quantityDelta }),
     })
-  return { stockId, locationId, post, remove, move, patch, addLocation }
+  return {
+    stockId,
+    itemId,
+    locationId,
+    post,
+    remove,
+    move,
+    patch,
+    create,
+    removeLocation,
+    addLocation,
+  }
 }
 
 async function quantityOf(stockId: string) {
@@ -171,6 +204,28 @@ async function raceAgainstLocationDelete(
   const pending = send()
   try {
     await waitForLockWaiters(1, "locations")
+  } finally {
+    held.resolve()
+    await deleter
+  }
+  return pending
+}
+
+// Soft-deleting an item does not update its key, so the raw delete uses NO KEY UPDATE;
+// the insert's foreign-key check would not wait for that lock by itself.
+async function raceAgainstItemDelete(itemId: string, send: () => Response | Promise<Response>) {
+  const held = Promise.withResolvers<void>()
+  const taken = Promise.withResolvers<void>()
+  const deleter = testDb.transaction(async (tx) => {
+    await tx.execute(sql`select id from items where id = ${itemId} for no key update`)
+    await tx.execute(sql`update items set deleted_at = now() where id = ${itemId}`)
+    taken.resolve()
+    await held.promise
+  })
+  await Promise.race([taken.promise, deleter])
+  const pending = send()
+  try {
+    await waitForLockWaiters(1, "items")
   } finally {
     held.resolve()
     await deleter
@@ -391,4 +446,58 @@ test("a move to a location deleted mid-flight returns 422 without recording an e
   expect(body.error.code).toBe("LOCATION_GROUP_MISMATCH")
   expect(await locationOf(stockId)).toBe(locationId)
   expect(await eventsOf(stockId)).toHaveLength(0)
+})
+
+test("a create that loses the race to a location delete returns 422 without creating the stock", async () => {
+  const { create, addLocation } = await setup(10)
+  const fridge = await addLocation("Fridge")
+
+  const res = await raceAgainstLocationDelete(fridge, () => create({ locationId: fridge }))
+
+  expect(res.status).toBe(422)
+  const body = (await res.json()) as { error: { code: string } }
+  expect(body.error.code).toBe("LOCATION_GROUP_MISMATCH")
+  const rows = await testDb.select().from(stocks).where(eq(stocks.locationId, fridge))
+  expect(rows).toHaveLength(0)
+})
+
+test("a create that loses the race to an item delete returns 422 without creating the stock", async () => {
+  const { itemId, create } = await setup(10)
+
+  const res = await raceAgainstItemDelete(itemId, () => create())
+
+  expect(res.status).toBe(422)
+  const body = (await res.json()) as { error: { code: string } }
+  expect(body.error.code).toBe("ITEM_GROUP_MISMATCH")
+  const rows = await testDb.select().from(stocks).where(eq(stocks.itemId, itemId))
+  expect(rows).toHaveLength(1)
+})
+
+test("a location delete that waits behind a move into the location rejects as in use", async () => {
+  const { stockId, move, addLocation, removeLocation } = await setup(10)
+  const fridge = await addLocation("Fridge")
+
+  // A move holds the target location lock while it waits to insert its event. Starting
+  // the delete in that window forces it to re-check references after the move commits.
+  const tableLock = await holdStockEventsTable()
+  const movePending = move(fridge)
+  let deletePending: Response | Promise<Response> | undefined
+  try {
+    await waitForLockWaiters(1, "stock_events")
+    deletePending = removeLocation(fridge)
+    await waitForLockWaiters(1, "locations")
+  } finally {
+    await tableLock.release()
+  }
+  if (!deletePending) throw new Error("delete request was not sent")
+
+  const [moveRes, deleteRes] = await Promise.all([movePending, deletePending])
+
+  expect(moveRes.status).toBe(200)
+  expect(deleteRes.status).toBe(422)
+  const body = (await deleteRes.json()) as { error: { code: string } }
+  expect(body.error.code).toBe("LOCATION_IN_USE")
+  expect(await locationOf(stockId)).toBe(fridge)
+  const [location] = await testDb.select().from(locations).where(eq(locations.id, fridge))
+  expect(location?.deletedAt).toBeNull()
 })

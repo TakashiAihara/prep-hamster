@@ -141,9 +141,10 @@ class StockMoveNoop extends Error {}
 class StockDeleteNotApplied extends Error {}
 // PATCH の transaction 内で対象行を取れなかった (= 並行して削除された) ときの印。
 class StockPatchNotApplied extends Error {}
-// PATCH / move の transaction 内で、変更先の location が同じ group の active な
-// ものでなかったときの印。
+// Thrown when the locked location is missing, deleted, or outside the request's group.
 class LocationGroupMismatch extends Error {}
+// Thrown when the locked item is missing, deleted, or outside the request's group.
+class ItemGroupMismatch extends Error {}
 
 const listStocksRoute = createRoute({
   method: "get",
@@ -622,61 +623,77 @@ export const stocksRouter = new OpenAPIHono<AppEnv>()
       return c.json(access.body, access.status)
     }
 
-    // item / location が body.groupId の active なものであることを検証する (move / PATCH と同じ基準)。
-    const [item] = await db
-      .select({ groupId: items.groupId })
-      .from(items)
-      .where(and(eq(items.id, body.itemId), isNull(items.deletedAt)))
-      .limit(1)
-    if (!item || item.groupId !== body.groupId) {
-      return c.json(
-        {
-          error: {
-            code: "ITEM_GROUP_MISMATCH",
-            message: "itemId が同じ group の active な item ではありません",
-          },
-        },
-        422,
-      )
-    }
+    try {
+      const created = await db.transaction(async (tx) => {
+        // The row locks keep a delete of either referenced row from slipping between
+        // validation and insert, which would leave the stock pointing at a deleted row.
+        const [item] = await tx
+          .select({ groupId: items.groupId })
+          .from(items)
+          .where(and(eq(items.id, body.itemId), isNull(items.deletedAt)))
+          .limit(1)
+          .for("no key update")
+        if (!item || item.groupId !== body.groupId) {
+          throw new ItemGroupMismatch()
+        }
 
-    const [loc] = await db
-      .select({ groupId: locations.groupId })
-      .from(locations)
-      .where(and(eq(locations.id, body.locationId), isNull(locations.deletedAt)))
-      .limit(1)
-    if (!loc || loc.groupId !== body.groupId) {
-      return c.json(
-        {
-          error: {
-            code: "LOCATION_GROUP_MISMATCH",
-            message: "locationId が同じ group の active な location ではありません",
-          },
-        },
-        422,
-      )
-    }
+        const [loc] = await tx
+          .select({ groupId: locations.groupId })
+          .from(locations)
+          .where(and(eq(locations.id, body.locationId), isNull(locations.deletedAt)))
+          .limit(1)
+          .for("no key update")
+        if (!loc || loc.groupId !== body.groupId) {
+          throw new LocationGroupMismatch()
+        }
 
-    const [created] = await db
-      .insert(stocks)
-      .values({
-        id: crypto.randomUUID(),
-        groupId: body.groupId,
-        itemId: body.itemId,
-        locationId: body.locationId,
-        quantity: body.quantity,
-        unit: body.unit,
-        useByDate: body.useByDate,
-        bestBeforeDate: body.bestBeforeDate,
-        openedAt: body.openedAt,
-        note: body.note,
+        const [inserted] = await tx
+          .insert(stocks)
+          .values({
+            id: crypto.randomUUID(),
+            groupId: body.groupId,
+            itemId: body.itemId,
+            locationId: body.locationId,
+            quantity: body.quantity,
+            unit: body.unit,
+            useByDate: body.useByDate,
+            bestBeforeDate: body.bestBeforeDate,
+            openedAt: body.openedAt,
+            note: body.note,
+          })
+          .returning()
+        if (!inserted) {
+          throw new Error("insert returned no row")
+        }
+        return inserted
       })
-      .returning()
 
-    if (!created) {
-      throw new Error("insert returned no row")
+      return c.json({ stock: toStockDto(created) }, 201)
+    } catch (err) {
+      if (err instanceof ItemGroupMismatch) {
+        return c.json(
+          {
+            error: {
+              code: "ITEM_GROUP_MISMATCH",
+              message: "itemId が同じ group の active な item ではありません",
+            },
+          },
+          422,
+        )
+      }
+      if (err instanceof LocationGroupMismatch) {
+        return c.json(
+          {
+            error: {
+              code: "LOCATION_GROUP_MISMATCH",
+              message: "locationId が同じ group の active な location ではありません",
+            },
+          },
+          422,
+        )
+      }
+      throw err
     }
-    return c.json({ stock: toStockDto(created) }, 201)
   })
   .openapi(consumeStockRoute, async (c) => {
     const { id } = c.req.valid("param")

@@ -23,6 +23,11 @@ const ListQuerySchema = z.object({
   groupId: z.string().guid().openapi({ example: "00000000-0000-0000-0000-000000000000" }),
 })
 
+// Marks a concurrent delete that won the row lock before this transaction.
+class LocationDeleteNotApplied extends Error {}
+// Marks a referencing stock found after the location row was locked.
+class LocationInUse extends Error {}
+
 const toLocationDto = (row: typeof locations.$inferSelect): z.infer<typeof locationDtoSchema> => ({
   id: row.id,
   groupId: row.groupId,
@@ -309,28 +314,52 @@ export const locationsRouter = new OpenAPIHono<AppEnv>()
       return c.json(access.body, access.status)
     }
 
-    // 子 stock が参照していたら 422 (cascade ルールは v1.0.0 では「参照ありなら blocked」に統一)
-    const [referencingStock] = await db
-      .select({ id: stocks.id })
-      .from(stocks)
-      .where(and(eq(stocks.locationId, id), isNull(stocks.deletedAt)))
-      .limit(1)
-    if (referencingStock) {
-      return c.json(
-        {
-          error: {
-            code: "LOCATION_IN_USE",
-            message: "この location を参照している stock が存在するため削除できません",
+    try {
+      await db.transaction(async (tx) => {
+        // Stock creation and location-changing stock writes lock this row before writing it.
+        // Re-checking references under that same lock makes either the delete or the
+        // incoming stock win as a whole.
+        const [locked] = await tx
+          .select({ id: locations.id })
+          .from(locations)
+          .where(and(eq(locations.id, id), isNull(locations.deletedAt)))
+          .for("no key update")
+        if (!locked) {
+          throw new LocationDeleteNotApplied()
+        }
+
+        // 子 stock が参照していたら 422 (cascade ルールは v1.0.0 では「参照ありなら blocked」に統一)
+        const [referencingStock] = await tx
+          .select({ id: stocks.id })
+          .from(stocks)
+          .where(and(eq(stocks.locationId, id), isNull(stocks.deletedAt)))
+          .limit(1)
+        if (referencingStock) {
+          throw new LocationInUse()
+        }
+
+        await tx
+          .update(locations)
+          .set({ deletedAt: new Date() })
+          .where(and(eq(locations.id, id), isNull(locations.deletedAt)))
+      })
+
+      return c.body(null, 204)
+    } catch (err) {
+      if (err instanceof LocationDeleteNotApplied) {
+        return c.json({ error: { code: "NOT_FOUND", message: "location が見つかりません" } }, 404)
+      }
+      if (err instanceof LocationInUse) {
+        return c.json(
+          {
+            error: {
+              code: "LOCATION_IN_USE",
+              message: "この location を参照している stock が存在するため削除できません",
+            },
           },
-        },
-        422,
-      )
+          422,
+        )
+      }
+      throw err
     }
-
-    await db
-      .update(locations)
-      .set({ deletedAt: new Date() })
-      .where(and(eq(locations.id, id), isNull(locations.deletedAt)))
-
-    return c.body(null, 204)
   })
