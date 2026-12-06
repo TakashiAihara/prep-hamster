@@ -68,6 +68,7 @@ async function setup(quantity: number) {
     })
   return {
     stockId,
+    groupId,
     itemId,
     locationId,
     post,
@@ -462,15 +463,16 @@ test("a create that loses the race to a location delete returns 422 without crea
 })
 
 test("a create that loses the race to an item delete returns 422 without creating the stock", async () => {
-  const { itemId, create } = await setup(10)
+  const { groupId, create } = await setup(10)
+  const reserveItemId = await seedItem(groupId, "Reserve Beans")
 
-  const res = await raceAgainstItemDelete(itemId, () => create())
+  const res = await raceAgainstItemDelete(reserveItemId, () => create({ itemId: reserveItemId }))
 
   expect(res.status).toBe(422)
   const body = (await res.json()) as { error: { code: string } }
   expect(body.error.code).toBe("ITEM_GROUP_MISMATCH")
-  const rows = await testDb.select().from(stocks).where(eq(stocks.itemId, itemId))
-  expect(rows).toHaveLength(1)
+  const rows = await testDb.select().from(stocks).where(eq(stocks.itemId, reserveItemId))
+  expect(rows).toHaveLength(0)
 })
 
 test("a location delete that waits behind a move into the location rejects as in use", async () => {
