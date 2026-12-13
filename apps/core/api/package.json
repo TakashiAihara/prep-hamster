@@ -30,12 +30,12 @@
     "docs:generate": "bun run scripts/generate-api-docs.ts"
   },
   "dependencies": {
-    "@hono/zod-openapi": "^1.6.3",
+    "@hono/zod-openapi": "^1.6.4",
     "@prep-hamster/db": "workspace:*",
     "@prep-hamster/jan-api": "workspace:*",
     "@prep-hamster/schema": "workspace:*",
-    "@scalar/hono-api-reference": "^0.12.16",
-    "@supabase/supabase-js": "^2.118.0",
+    "@scalar/hono-api-reference": "^0.12.30",
+    "@supabase/supabase-js": "^2.120.0",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.14",
     "zod": "^4.6.7"
